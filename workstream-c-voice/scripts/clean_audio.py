@@ -45,6 +45,12 @@ def clean_clip(input_path: Path, output_path: Path, target_sr: int) -> dict | No
     max_samples = int(MAX_DURATION_S * target_sr)
     if len(trimmed) > max_samples:
         trimmed = trimmed[:max_samples]
+    elif len(trimmed) < max_samples:
+        # Pad to a fixed duration: training on variable-length clips can force the model
+        # to recompile for every new shape it sees, which stalled minutes into training
+        # on Colab. Trailing silence doesn't add a "call" under split-on-silence detection,
+        # so this doesn't affect auto_tag.py's or dsp_baseline.py's analysis.
+        trimmed = np.pad(trimmed, (0, max_samples - len(trimmed)))
 
     normalized = normalize_peak(trimmed)
     sf.write(output_path, normalized, target_sr)
