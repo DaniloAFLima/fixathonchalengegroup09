@@ -5,11 +5,14 @@
   "audio_detection": {
     "species": "roe_deer",
     "conf": 0.78,
-    "mode": "fixed"
+    "mode": "fixed",
+    "sustained": true
   },
   "driver_alert": {
     "level": "initial",
-    "message": "Slow down - animal crossing risk"
+    "message": "Slow down - animal crossing risk",
+    "gated_by": ["audio_confidence_sustained", "visual_quick_check"],
+    "visual_quick_check": true
   },
   "frames": [
     {
