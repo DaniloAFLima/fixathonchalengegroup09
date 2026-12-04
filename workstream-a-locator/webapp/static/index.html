@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Where exactly is that moose?</title>
+<link rel="stylesheet" href="/static/style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🫎</text></svg>">
+</head>
+<body>
+<header>
+  <h1>🫎 Where exactly is that moose? <span class="sub">ground camera ➜ satellite map</span></h1>
+  <button id="helpBtn" class="ghost">How to use</button>
+</header>
+
+<div id="help" class="hidden">
+  <ol>
+    <li><b>Load</b> a camera frame and an aerial/satellite map of the same place (or pick an example).</li>
+    <li><b>Map scale</b>: type metres per map pixel, or use <i>Scale line</i> and click both ends of something of known length on the map.</li>
+    <li><b>Calibrate</b>: with <i>Landmark pair</i>, click a ground point in the camera, then the same point on the map
+      (path crossings, rock bases, fence-post feet, road markings). 4+ pairs (3 if you know the FOV). The fit updates live;
+      check that the camera position / height / FOV look right. Drag points in <i>Pan</i> mode to fine-tune.</li>
+    <li><b>Detect</b> animals, or draw a box by hand. Turn on <i>paw keypoints</i> for the facing direction.</li>
+    <li><b>Map landmarks</b>: add points (boulder, waterhole) or lines (road, fence) to get distances and what each animal is headed for.</li>
+  </ol>
+  <p>Mouse: wheel = zoom, right-drag (or drag in Pan mode) = pan, double-click = fit. Hover the camera image to see the matching spot on the map, and vice versa.</p>
+</div>
+
+<div id="layout">
+  <aside id="side">
+    <section>
+      <h2>1 · Images</h2>
+      <div class="row">
+        <select id="exampleSel"><option value="">— example —</option></select>
+        <button id="loadExample">Load</button>
+      </div>
+      <details>
+        <summary>Upload your own</summary>
+        <label>Camera frame <b>or video</b> <input type="file" id="fCamera" accept="image/*,video/*"></label>
+        <label>Aerial / satellite map <input type="file" id="fMap" accept="image/*"></label>
+        <label>calib.json (optional) <input type="file" id="fCalib" accept=".json,application/json"></label>
+        <button id="uploadBtn">Upload</button>
+      </details>
+    </section>
+
+    <section>
+      <h2>2 · Calibration</h2>
+      <div class="row">
+        <label class="grow">Map scale (m / px)
+          <input type="number" id="mpp" step="any" min="0" placeholder="e.g. 0.3"></label>
+        <label class="grow">Known FOV ° <span class="muted">(optional)</span>
+          <input type="number" id="hfov" step="any" min="5" max="175" placeholder="auto"></label>
+      </div>
+      <div id="pairList" class="list"></div>
+      <div class="row">
+        <button id="fitBtn" class="primary">Fit camera</button>
+        <button id="clearPairs" class="ghost">Clear pairs</button>
+        <a id="dlCalib" class="btn ghost" href="/api/calib.json">calib.json ⬇</a>
+      </div>
+      <div id="calibOut"></div>
+      <details>
+        <summary>No landmarks? Enter the known camera mounting</summary>
+        <p class="muted">Use the <i>Camera position</i> tool to click where the camera is on the map.</p>
+        <div class="grid4">
+          <label>Height m<input type="number" id="pH" step="any" value="2.5"></label>
+          <label>Heading °<input type="number" id="pHd" step="any" value="0"></label>
+          <label>Tilt ° down<input type="number" id="pTl" step="any" value="10"></label>
+          <label>FOV °<input type="number" id="pFov" step="any" value="60"></label>
+        </div>
+        <div class="row"><span id="pPos" class="muted">camera position: not set</span>
+          <button id="poseBtn">Apply pose</button></div>
+      </details>
+    </section>
+
+    <section>
+      <h2>3 · Detect animals</h2>
+      <div class="row">
+        <select id="detMode">
+          <option value="coco">COCO animals</option>
+          <option value="coco_custom">COCO – choose classes</option>
+          <option value="world">Open vocabulary (YOLO-World)</option>
+        </select>
+      </div>
+      <input type="text" id="detText" class="hidden" placeholder="">
+      <label>Confidence <span id="confVal">0.25</span>
+        <input type="range" id="conf" min="0.05" max="0.9" step="0.05" value="0.25"></label>
+      <label class="check"><input type="checkbox" id="useKp"> paw keypoints (foot position + facing)
+        <span id="kpNote" class="muted"></span></label>
+      <div class="row">
+        <button id="detectBtn" class="primary">Detect</button>
+        <button id="dlDets" class="ghost">detections.json ⬇</button>
+      </div>
+      <p class="muted">Missed one? Use the <i>Draw box</i> tool on the camera image.</p>
+    </section>
+
+    <section id="videoSec" class="hidden">
+      <h2>3b · Video – track animals</h2>
+      <div id="vidInfo" class="muted"></div>
+      <input type="range" id="vidSlider" min="0" max="0" value="0">
+      <div class="row">
+        <button id="vidPrev" title="previous frame (←)">◀</button>
+        <button id="vidPlay" title="play / pause (space)">▶ Play</button>
+        <button id="vidNext" title="next frame (→)">▶|</button>
+        <span id="vidPos" class="muted"></span>
+      </div>
+      <p class="muted">Calibrate on any frame where the landmarks are visible: the camera must not move.
+        <i>Detect</i> above works on the frame shown.</p>
+      <div class="row">
+        <label class="grow">Every Nth frame<input type="number" id="vidStride" min="1" value="1"></label>
+        <label class="grow">From (s)<input type="number" id="vidFrom" min="0" step="any" placeholder="start"></label>
+        <label class="grow">To (s)<input type="number" id="vidTo" min="0" step="any" placeholder="end"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="vidRender"> also render an annotated video (download, slower)</label>
+      <div class="row">
+        <button id="vidProcess" class="primary">Process video</button>
+        <button id="vidCancel" class="ghost hidden">Cancel</button>
+      </div>
+      <div id="vidProg" class="hidden"><div class="bar"><div id="vidBar"></div></div><span id="vidProgTxt" class="muted"></span></div>
+      <div class="row">
+        <button id="dlTracks" class="ghost">tracks.json ⬇</button>
+        <a id="dlAnnot" class="btn ghost hidden" href="/api/video/annotated.mp4">annotated.mp4 ⬇</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>4 · Map landmarks</h2>
+      <p class="muted">Tools: <i>Map point</i> (click) · <i>Map line</i> (click points, double-click to finish), e.g. a road edge.</p>
+      <div id="lmList" class="list"></div>
+    </section>
+  </aside>
+
+  <main>
+    <div id="toolbar">
+      <span class="tlabel">Tool:</span>
+      <button data-tool="pan" class="tool active" title="Pan / zoom / drag points">✋ Pan</button>
+      <button data-tool="pair" class="tool" title="Click a ground point in the camera, then the same point on the map">📍 Landmark pair</button>
+      <button data-tool="scale" class="tool" title="Click two points on the map and enter their distance">📏 Scale line</button>
+      <button data-tool="box" class="tool" title="Drag a box around an animal in the camera image">⬚ Draw box</button>
+      <button data-tool="lmpoint" class="tool" title="Add a named point on the map">◆ Map point</button>
+      <button data-tool="lmline" class="tool" title="Add a named line on the map (road, fence, shore)">〰 Map line</button>
+      <button data-tool="measure" class="tool" title="Click two points on the map">↔ Measure</button>
+      <button data-tool="height" class="tool" title="Click foot, then top of a vertical object in the camera">⇕ Height</button>
+      <button data-tool="campos" class="tool" title="Click the camera's position on the map (pose mode)">📷 Camera position</button>
+    </div>
+    <div id="views">
+      <div class="view"><div class="vtitle">Camera</div><canvas id="cvCam"></canvas></div>
+      <div class="view"><div class="vtitle">Map (north up)</div><canvas id="cvMap"></canvas></div>
+    </div>
+    <div id="status">Load images to start.</div>
+    <div id="results">
+      <table id="trackTable" class="hidden">
+        <thead><tr><th>track</th><th>animal</th><th>seen</th><th>speed</th><th>moving</th><th>facing</th>
+          <th>moved</th><th>closest to camera</th><th>headed for</th><th>crossed</th><th>nearest landmark (end)</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <table id="detTable">
+        <thead><tr><th>#</th><th>animal</th><th>conf</th><th>distance</th><th>bearing</th><th>height</th>
+          <th>length</th><th>facing</th><th>track · motion</th><th>headed for</th><th>nearest landmark</th><th>foot</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+</div>
+<div id="toast" class="hidden"></div>
+<div id="busy" class="hidden"><div class="spinner"></div><span id="busyMsg">working…</span></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
