@@ -6,6 +6,7 @@ video and place them on the aerial map: position, distance, size, heading.
   python locate.py --calib calib.json --map sat.png --source clip.mp4 --world moose deer "wild boar"
   python locate.py --calib calib.json --map sat.png --source frames_dir/ --classes cow horse
   python locate.py ... --keypoints      # paw keypoints: better foot point + facing direction
+  python locate.py ... --no-species-check   # skip the CLIP species cross-check (on by default)
 
 Outputs (in --out): annotated side-by-side images (or an .mp4 for video) and
 detections.jsonl with one record per detection.
@@ -54,6 +55,8 @@ def measure(cam, dets, img_h, frame=None, kp=None):
     for d in dets:
         m = cam.measure_bbox(d["bbox"])
         m.update(cls=d["cls"], conf=d["conf"], foot_source="bbox")
+        if "species_check" in d:
+            m["species_check"] = d["species_check"]
         # boxes cut by the bottom image edge have no visible foot point
         m["foot_visible"] = d["bbox"][3] < img_h - 3
         if kp is not None and frame is not None:
@@ -74,6 +77,11 @@ def summarize(d):
         s += f"  heading {d['heading_deg']:.0f} ({geo.compass(d['heading_deg'])}) {d['speed_mps']:.2f} m/s"
     if d.get("facing_deg") is not None:
         s += f"  facing {d['facing_deg']:.0f} ({geo.compass(d['facing_deg'])}) [paw keypoints]"
+    sc = d.get("species_check")
+    if sc and sc["status"] == "corrected":
+        s += f"  [species: detector said {sc['detector']}, CLIP {sc['p']:.2f}]"
+    elif sc and sc["status"] == "uncertain":
+        s += f"  [species uncertain: CLIP says {sc['clip']} {sc['p']:.2f}]"
     if not d["foot_visible"]:
         s += "  [foot out of frame: position unreliable]"
     elif d.get("occluded"):
@@ -97,11 +105,20 @@ def main():
     ap.add_argument("--stride", type=int, default=1, help="process every Nth video frame")
     ap.add_argument("--keypoints", action="store_true",
                     help="animal paw keypoints (ViTPose++ AP-10K): foot position from the paws + facing direction")
+    ap.add_argument("--no-species-check", dest="species_check", action="store_false",
+                    help="skip the CLIP species cross-check of each detection (see species_check.py)")
     args = ap.parse_args()
 
     cam = geo.CameraModel.from_json(args.calib)
     mapimg = cv2.imread(args.map)
     det = Detector(args.model, args.classes, args.world, args.conf)
+    checker = None
+    if args.species_check:
+        import species_check
+        if species_check.available():
+            checker = species_check.SpeciesChecker()
+        else:
+            print("species check skipped: CLIP package or weights/clip/ViT-B-32.pt missing")
     kp = None
     if args.keypoints:
         from keypoints import AnimalKeypoints
@@ -125,7 +142,10 @@ def main():
     def process(frame, t, name):
         if frame.shape[1] != cam.img_w or frame.shape[0] != cam.img_h:
             frame = cv2.resize(frame, (cam.img_w, cam.img_h))
-        dets = measure(cam, det(frame), frame.shape[0], frame, kp)
+        raw = det(frame)
+        if checker is not None:
+            raw = [checker.check(frame, d, extra=args.world) for d in raw]
+        dets = measure(cam, raw, frame.shape[0], frame, kp)
         dets = tracker.update(t, [d for d in dets if d["foot_visible"]]) + [d for d in dets if not d["foot_visible"]]
         for d in dets:
             jl.write(json.dumps(geo.jsonable(dict(d, frame=name, t=t))) + "\n")

@@ -2,5 +2,6 @@ ultralytics>=8.3
 opencv-python>=4.9
 numpy>=1.26
 # torch/torchvision: install CPU or CUDA build separately (see README)
+clip @ git+https://github.com/ultralytics/CLIP.git   # YOLO-World prompts + species cross-check
 onnxruntime>=1.17   # optional: animal paw keypoints (--keypoints)
 flask>=3.0           # web app (webapp/app.py)

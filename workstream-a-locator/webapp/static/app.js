@@ -720,6 +720,16 @@ function renderTracks() {
     tb.appendChild(row);
   }
 }
+function speciesCell(d) {
+  // CLIP second opinion on the detector's label (species_check.py)
+  const sc = d.species_check;
+  if (!sc) return d.cls;
+  if (sc.status === "corrected")
+    return `<span class="err-mid" title="detector said ${sc.detector}; CLIP ${sc.clip} ${sc.p.toFixed(2)}">${d.cls} ✎</span>`;
+  if (sc.status === "uncertain")
+    return `<span class="err-bad" title="CLIP is not sure: ${sc.clip ?? "?"} ${sc.p.toFixed(2)} – check the species">${d.cls} ?</span>`;
+  return `<span title="CLIP: ${sc.clip} ${sc.p.toFixed(2)} (${sc.status})">${d.cls}</span>`;
+}
 function renderDets() {
   const tb = document.querySelector("#detTable tbody");
   tb.innerHTML = "";
@@ -730,7 +740,7 @@ function renderDets() {
     const rel = landmarkRelations(d).sort((a, b) => a.d - b.d)[0];
     const hf = headedFor(d);
     const cells = [
-      d.id, d.cls, d.conf != null ? d.conf.toFixed(2) : "–", fmtLen(d.distance_m), fmtDeg(d.bearing_from_camera_deg),
+      d.id, speciesCell(d), d.conf != null ? d.conf.toFixed(2) : "–", fmtLen(d.distance_m), fmtDeg(d.bearing_from_camera_deg),
       fmtLen(d.height_m), fmtLen(d.width_m),
       d.facing_deg != null ? fmtDeg(d.facing_deg) : '<span class="muted">needs keypoints</span>',
       d.track_id ? `<b style="color:${trackCol(d.track_id)}">T${d.track_id}</b>` + (d.speed_mps != null ? ` ${d.speed_mps.toFixed(2)} m/s → ${fmtDeg(d.heading_deg)}` : "") : "–",
@@ -751,7 +761,8 @@ function renderDets() {
 function detRequest() {
   const mode = $("detMode").value, txt = $("detText").value;
   return { mode: mode === "world" ? "world" : "coco", classes: mode === "coco_custom" ? txt : "", prompts: mode === "world" ? txt : "",
-    conf: parseFloat($("conf").value), keypoints: $("useKp").checked, frame: S.video ? S.frame : null };
+    conf: parseFloat($("conf").value), keypoints: $("useKp").checked, species_check: $("useSpecies").checked,
+    frame: S.video ? S.frame : null };
 }
 async function detect() {
   if (!S.calib) return toast("Calibrate first (or load an example / calib.json)");
@@ -989,6 +1000,8 @@ $("dlCalib").onclick = (e) => { if (!S.calib) { e.preventDefault(); toast("Not c
     S.kpAvailable = r.keypoints;
     $("useKp").disabled = !r.keypoints; $("useKp").checked = r.keypoints;
     $("kpNote").textContent = r.keypoints ? "" : "(weights missing – see keypoints.py)";
+    $("useSpecies").disabled = !r.species_check; $("useSpecies").checked = r.species_check;
+    $("speciesNote").textContent = r.species_check ? "" : "(CLIP weights missing – see species_check.py)";
   } catch (e) { toast("cannot reach the server: " + e.message); }
   renderPairs(); renderLandmarks(); renderDets(); onDetMode(); setTool("pan");
   $("status").textContent = "Load an example or upload a camera frame + map to start.";

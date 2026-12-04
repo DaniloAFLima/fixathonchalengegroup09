@@ -36,6 +36,12 @@ camera frame ──YOLO──► bbox ──foot point──► homography ─�
    prompts like `moose`) ➜ bottom-centre of the box = where the animal touches the
    ground ➜ map. We push it back by half the body width along the viewing ray
    (the box bottom is the *front* of the body).
+   **Species cross-check** (`species_check.py`, on by default): each box is
+   cropped and classified by CLIP against a species list. The detectors often
+   find the animal but name it wrongly (COCO has no boar, fox or moose, so they
+   come out as "bear", "dog" and "cow"). If CLIP is at least 80% sure and
+   disagrees, it replaces the label; if it is less sure, the detector's label is
+   kept and flagged as uncertain. See the results table below.
 5. **Measure.** Width from the ground-projected box bottom. **Height**: with the
    full camera pose we solve for how high above the foot point the box top is.
 6. **Heading.** Tracks are linked in ground coordinates (metres), so heading and
@@ -100,7 +106,10 @@ Everything in one browser page, with no command line needed:
 3. **Detect** with COCO animals, chosen COCO classes, or open-vocabulary
    YOLO-World prompts ("moose deer wild boar"). There is optional
    **paw keypoints** for the facing direction, and ⬚ *Draw box* for animals the
-   detector misses.
+   detector misses. The **species cross-check** box (on by default) adds a
+   CLIP second opinion: ✎ after the species means CLIP corrected the detector,
+   ? means CLIP was unsure (hover for details). Hand-drawn boxes get their
+   species from CLIP.
 4. **Map landmarks.** ◆ points (boulder, feeder) and 〰 lines (road edge,
    fence, shoreline; also closed outlines). For each animal the results table
    gives: distance and bearing from the camera, height, length, facing, the
@@ -423,6 +432,9 @@ Pick landmarks that cover the whole range you care about, especially the far end
 Per detection or track we produce:
 * `distance_m` (≙ `dist_m`)
 * `heading_deg`, `speed_mps` (tracks), `facing_deg` (keypoints)
+* `cls` (≙ `species`), checked by CLIP; `species_check.status` is
+  `confirmed` / `corrected` / `uncertain`. An uncertain species should not pick
+  a species-specific sound on its own.
 * the distance to map lines such as a road edge (≙ `to_road_m`, web app /
   `tracks.json`)
 * the position as map pixels + local metres
@@ -442,9 +454,30 @@ Still to do for the shared schema:
 | `locate.py` | detect ➜ locate ➜ track ➜ render, for images/folders/video |
 | `render.py` | camera overlay + map with FOV wedge, distance rings, tracks |
 | `landmarks.py` | snap clicks to the centre of bright markers |
+| `species_check.py` | CLIP second opinion on the detector's species label |
 | `keypoints.py` | animal paw/hoof keypoints (ViTPose-B AP-10K, ONNX) ➜ foot point + facing |
 | `webapp/` | interactive browser app (`app.py` Flask backend, `static/` canvas UI) |
 | `experiments/` | tabletop validation, Gothenburg attempt, synthetic road images, camera+satellite pairs (`pair_eval.py`), synthetic test video (`make_test_video.py`) |
 | `tests/test_geo.py` | synthetic tests |
+| `tests/test_species_check.py` | species cross-check: decision rules + CLIP on the examples |
 | `tests/test_webapp_ui.py` | end-to-end browser test of the web app |
 | `paths.py`, `examples/` | data locations; bundled AI-generated example pairs + calibrations |
+
+### Species cross-check results (`AI-Fix/Moose-Elephant`, 17 camera images)
+
+Detector = YOLOv8m COCO. CLIP = ViT-B/32 on the padded box crop.
+
+| animal | detector | after the check |
+|---|---|---|
+| moose | cow | **moose** (corrected) |
+| wild boar (×2) | bear | **wild boar** (corrected) |
+| red fox (×2) | dog | **red fox** (corrected) |
+| wolf | dog | **wolf** (corrected) |
+| hare | sheep | **hare** (corrected) |
+| mountain goat (×2) | sheep | **mountain goat** (corrected) |
+| elephant (×2), zebras, birds, bear | correct | confirmed |
+| deer herd (one box over several deer) | zebra 0.25 | uncertain (CLIP 0.17), flagged |
+
+Nothing that the detector named correctly was overruled. "Uncertain" also shows
+up on boxes covering overlapping zebras and on one tiny goose.
+

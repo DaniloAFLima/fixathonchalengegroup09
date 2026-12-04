@@ -92,6 +92,11 @@ def main():
         d = page.evaluate("S.dets[0]")
         assert d["foot_source"] == "keypoints" and d["facing_deg"] is not None, d
         print(f"[ok] moose: {d['cls']} {d['distance_m']:.1f} m, facing {d['facing_deg']:.0f} deg from paw keypoints")
+        # species cross-check: YOLO-World says "deer", CLIP corrects it to moose
+        if page.evaluate("$('useSpecies').checked"):
+            sc = d["species_check"]
+            assert d["cls"] == "moose" and sc["status"] in ("corrected", "confirmed"), d
+            print(f"[ok] species check: detector {sc['detector']} -> {d['cls']} (CLIP {sc['p']:.2f}, {sc['status']})")
 
         # replace the example's road edge with one drawn through the UI (Map line tool)
         page.evaluate("S.landmarks = S.landmarks.filter(l => l.type !== 'line'); renderLandmarks()")

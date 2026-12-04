@@ -237,6 +237,9 @@ def get_model(kind):
             elif kind == "world":
                 from ultralytics import YOLOWorld
                 _MODELS[kind] = YOLOWorld(os.path.join(ROOT, "weights", "yolov8s-worldv2.pt"))
+            elif kind == "species":
+                from species_check import SpeciesChecker
+                _MODELS[kind] = SpeciesChecker()
             elif kind == "kp":
                 from keypoints import AnimalKeypoints
                 _MODELS[kind] = AnimalKeypoints()
@@ -252,9 +255,39 @@ def keypoints_available():
         return False
 
 
-def measure_one(cam, frame, bbox, cls, conf, use_kp, depth_corr=True, is_animal=True):
+def species_check_available():
+    try:
+        import species_check
+        return species_check.available()
+    except Exception:
+        return False
+
+
+def check_species(frame, rows, d):
+    """CLIP cross-check of the detector's species label (species_check.py).
+    rows: (bbox, cls, conf, is_animal) -> (bbox, cls, conf, is_animal, species_check or None)"""
+    if not d.get("species_check", True) or not species_check_available():
+        return [(*r, None) for r in rows]
+    extra = None
+    if d.get("mode") == "world" and not d.get("boxes"):
+        extra = [p.strip() for p in (d.get("prompts") or "").replace(",", " ").split() if p.strip()]
+    chk = get_model("species")
+    out = []
+    for b, cls, sc, animal in rows:
+        if not (animal or cls in COCO_ANIMALS):                   # e.g. the tabletop "cup": not an animal
+            out.append((b, cls, sc, animal, None))
+            continue
+        with MODEL_LOCK:
+            r = chk.check(frame, {"bbox": b, "cls": cls}, extra)
+        out.append((b, r["cls"], sc, animal, r["species_check"]))
+    return out
+
+
+def measure_one(cam, frame, bbox, cls, conf, use_kp, depth_corr=True, is_animal=True, species=None):
     m = cam.measure_bbox(bbox, depth_correction=depth_corr)
     m.update(cls=cls, conf=conf, foot_source="bbox", foot_visible=bbox[3] < frame.shape[0] - 3)
+    if species is not None:
+        m["species_check"] = species
     if use_kp and is_animal:
         r = get_model("kp")(frame, bbox)
         m["keypoints"] = {"xy": r["keypoints"].tolist(), "score": r["scores"].tolist(), "names": r["names"]}
@@ -277,7 +310,8 @@ def info():
     s = sess()
     ex = {k: {"title": v["title"], "available": os.path.isfile(v["camera"]) and os.path.isfile(v["map"])}
           for k, v in EXAMPLES.items()}
-    return reply(s, {"examples": ex, "keypoints": keypoints_available(), "coco_animals": COCO_ANIMALS})
+    return reply(s, {"examples": ex, "keypoints": keypoints_available(), "species_check": species_check_available(),
+                     "coco_animals": COCO_ANIMALS})
 
 
 @app.route("/api/example", methods=["POST"])
@@ -462,8 +496,8 @@ def detect():
     use_kp = bool(d.get("keypoints")) and keypoints_available()
     try:
         frame = current_frame(s, cam, d)
-        dets = geo.flag_occlusions([measure_one(cam, frame, b, cls, sc, use_kp, d.get("depth_correction", True), animal)
-                                    for b, cls, sc, animal in run_detector(frame, d)])
+        dets = geo.flag_occlusions([measure_one(cam, frame, b, cls, sc, use_kp, d.get("depth_correction", True), animal, chk)
+                                    for b, cls, sc, animal, chk in check_species(frame, run_detector(frame, d), d)])
     except FileNotFoundError as e:
         return err(s, str(e))
     except Exception as e:
@@ -561,8 +595,8 @@ def video_job(s, job, d):
                 if (frame.shape[1], frame.shape[0]) != (cam.img_w, cam.img_h):
                     frame = cv2.resize(frame, (cam.img_w, cam.img_h))
                 t = i / v.fps
-                dets = geo.flag_occlusions([measure_one(cam, frame, b, cls, sc, use_kp, True, animal)
-                                            for b, cls, sc, animal in run_detector(frame, d)])
+                dets = geo.flag_occlusions([measure_one(cam, frame, b, cls, sc, use_kp, True, animal, chk)
+                                            for b, cls, sc, animal, chk in check_species(frame, run_detector(frame, d), d)])
                 tracker.update(t, [m for m in dets if m["foot_visible"]])
                 for k, m in enumerate(dets):
                     m["id"] = k + 1
