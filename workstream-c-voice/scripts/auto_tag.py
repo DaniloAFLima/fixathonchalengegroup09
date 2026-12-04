@@ -37,10 +37,34 @@ def bucket(value: float, low_threshold: float, high_threshold: float) -> str:
     return "mid"
 
 
-def analyze_clip(audio_path: Path) -> dict:
+def count_calls(samples: np.ndarray, sr: int, min_gap_s: float, top_db: float) -> np.ndarray:
+    """Count calls as energy bursts above the background noise floor, not raw onsets.
+
+    librosa.onset.onset_detect fires on background noise/texture between calls in sparse
+    field recordings (verified visually against a spectrogram - see
+    eval/sanity_checks/roe_deer_onset_check.png), wildly overcounting. Splitting on silence
+    (the same approach clean_audio.py already uses to trim clips) tracks the real call
+    structure far better: each non-silent interval is one call, and intervals closer than
+    min_gap_s are merged (a single call's amplitude can dip mid-call without going silent).
+    """
+    intervals = librosa.effects.split(samples, top_db=top_db)
+    if len(intervals) == 0:
+        return np.array([])
+
+    merged = [list(intervals[0])]
+    for start, end in intervals[1:]:
+        gap_s = (start - merged[-1][1]) / sr
+        if gap_s < min_gap_s:
+            merged[-1][1] = end
+        else:
+            merged.append([start, end])
+    return np.array([(start + end) / 2 / sr for start, end in merged])  # onset "time" = call midpoint
+
+
+def analyze_clip(audio_path: Path, min_call_gap_s: float, top_db: float) -> dict:
     samples, sr = librosa.load(audio_path, sr=None, mono=True)
 
-    onset_frames = librosa.onset.onset_detect(y=samples, sr=sr, units="time")
+    onset_frames = count_calls(samples, sr, min_call_gap_s, top_db)
     call_count = max(len(onset_frames), 1)
     if len(onset_frames) > 1:
         mean_interval = float(np.mean(np.diff(onset_frames)))
@@ -59,6 +83,20 @@ def analyze_clip(audio_path: Path) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Auto-tag cleaned clips for one species")
     parser.add_argument("--species", required=True)
+    parser.add_argument(
+        "--min-call-gap",
+        type=float,
+        default=0.3,
+        help="minimum seconds of silence between energy bursts to count as separate calls",
+    )
+    parser.add_argument(
+        "--top-db",
+        type=float,
+        default=20.0,
+        help="dB below clip peak treated as silence when splitting into calls - tuned against "
+        "eval/sanity_checks (30, clean_audio.py's trim default, still miscounted background noise "
+        "as calls; 20 matched the visually-verified call count)",
+    )
     args = parser.parse_args()
 
     processed_species_dir = PROCESSED_DIR / args.species
@@ -66,15 +104,15 @@ def main() -> None:
     call_types_by_id = {}
     if raw_metadata_path.exists():
         raw_metadata = json.loads(raw_metadata_path.read_text(encoding="utf-8"))
-        call_types_by_id = {entry["id"]: entry.get("type", "call") for entry in raw_metadata}
+        call_types_by_id = {entry["id"]: entry.get("type") or "call" for entry in raw_metadata}
 
     analyses = []
     for wav_path in sorted(processed_species_dir.glob("*.wav")):
         recording_id = wav_path.stem
-        metrics = analyze_clip(wav_path)
+        metrics = analyze_clip(wav_path, args.min_call_gap, args.top_db)
         metrics["file"] = wav_path.name
         metrics["recording_id"] = recording_id
-        metrics["call_type"] = call_types_by_id.get(recording_id, "call")
+        metrics["call_type"] = call_types_by_id.get(recording_id) or "call"
         analyses.append(metrics)
 
     if not analyses:
