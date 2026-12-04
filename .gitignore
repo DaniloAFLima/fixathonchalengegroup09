@@ -3,6 +3,8 @@ workstream-c-voice/data/
 workstream-c-voice/models/
 workstream-c-voice/eval/
 workstream-c-voice/tags/
+workstream-c-voice/training_data/
+*.zip
 *.mp3
 *.wav
 *.ckpt
