@@ -5,7 +5,7 @@ import os
 import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from paths import DATA  # noqa: E402
-D = DATA + os.sep
+D = os.path.join(DATA, "PICS for AI") + os.sep
 MAP = D + "Table-Satellite.jpeg"
 APPROX = {
     "map": (MAP, {"T1": (587, 561), "T2": (1076, 928), "T3": (194, 1066), "T4": (469, 1652), "T5": (1030, 1703)}),

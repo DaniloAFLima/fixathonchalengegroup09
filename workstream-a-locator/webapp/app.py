@@ -33,7 +33,7 @@ sys.path.insert(0, ROOT)
 import geo  # noqa: E402
 
 from paths import DATA, EXAMPLES  # noqa: E402
-AIFIX = DATA + os.sep                     # extra local photos (tabletop rig), not in the repo
+AIFIX = os.path.join(DATA, "PICS for AI") + os.sep  # extra local photos (tabletop rig), not in the repo
 EX = EXAMPLES + os.sep                    # bundled AI-generated pairs + calibrations
 EXAMPLES = {
     "tabletop": {

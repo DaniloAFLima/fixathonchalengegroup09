@@ -5,6 +5,7 @@ examples/   bundled AI-generated camera + satellite pairs (moose, elephant) and 
 MOOSE_DATA  optional local folder with the extra test photos that are NOT in the repo
             (tabletop rig photos, Gothenburg window view, Gemini road images).
             Default: ~/AI-Work/AI-Fix
+            Layout: PICS for AI/ (tabletop rig, Gothenburg), Synthetic-Pics/ (Gemini roads)
 """
 import os
 
