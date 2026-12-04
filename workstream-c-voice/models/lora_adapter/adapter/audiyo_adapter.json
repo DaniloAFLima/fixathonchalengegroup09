@@ -1,0 +1,13 @@
+{
+  "base_model": "stabilityai/stable-audio-open-1.0",
+  "rank": 16,
+  "alpha": 16,
+  "target_modules": [
+    "to_q",
+    "to_k",
+    "to_v",
+    "to_out.0"
+  ],
+  "audiyo_version": "0.3.5",
+  "license_note": "Adapter derived from stabilityai/stable-audio-open-1.0. Redistribution follows the Stability AI Community License."
+}
