@@ -6,6 +6,7 @@ workstream-c-voice/training_data/
 *.zip
 *.mp3
 *.wav
+!workstream-c-voice/sounds/*.wav
 *.ckpt
 *.safetensors
 !workstream-c-voice/models/lora_adapter/adapter/*.safetensors

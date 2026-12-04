@@ -1,0 +1,36 @@
+[
+  {
+    "species": "roe_deer",
+    "tags": "<roe_deer> <alarm call> <n=3> <pitch=low>",
+    "file": "sounds/roe_deer_n3_low_dsp.wav",
+    "source": "dsp_baseline",
+    "notes": "Pitch-shifted/re-sequenced real alarm calls, not generated. Floor the fine-tune must beat, per the team plan."
+  },
+  {
+    "species": "wolf",
+    "tags": "<wolf> <call> <n=1> <pitch=mid>",
+    "file": "sounds/wolf_n1_mid_dsp.wav",
+    "source": "dsp_baseline",
+    "notes": "Predator deterrent cue, not a protected species - used as a deterrent sound source."
+  },
+  {
+    "species": "wild_boar",
+    "tags": "<wild_boar> <call> <n=2> <pitch=low>",
+    "file": "sounds/wild_boar_n2_low_dsp.wav",
+    "source": "dsp_baseline"
+  },
+  {
+    "species": "moose",
+    "tags": "<moose> <footsteps, forest floor> <n=4>",
+    "file": "sounds/moose_n4_mid_dsp.wav",
+    "source": "dsp_baseline",
+    "notes": "Non-vocal foley (footsteps), not an alarm call - moose has too few real vocal recordings to fine-tune on (see workstream-c-voice/README.md)."
+  },
+  {
+    "species": "lynx",
+    "tags": "<lynx> <call> <n=2> <pitch=high>",
+    "file": "sounds/lynx_n2_high_dsp.wav",
+    "source": "dsp_baseline",
+    "notes": "Predator deterrent cue, not a protected species."
+  }
+]
