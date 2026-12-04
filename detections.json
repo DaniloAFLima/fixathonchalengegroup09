@@ -1,0 +1,34 @@
+{
+  "clip": "trailcam_roe_01.mp4",
+  "camera": {"lat": 57.70, "lon": 11.94, "yaw_deg": 140, "mode": "fixed"},
+  "road": [[57.7001, 11.9402], [57.7010, 11.9431]],
+  "audio_detection": {
+    "species": "roe_deer",
+    "conf": 0.78,
+    "mode": "fixed"
+  },
+  "driver_alert": {
+    "level": "initial",
+    "message": "Slow down - animal crossing risk"
+  },
+  "frames": [
+    {
+      "t": 3.2,
+      "species": "roe_deer",
+      "conf": 0.91,
+      "box": [412, 300, 520, 410],
+      "lat": 57.7004,
+      "lon": 11.9411,
+      "dist_m": 38.5,
+      "err_m": 4.0,
+      "heading_deg": 75,
+      "speed_mps": 1.4,
+      "to_road_m": 12.0,
+      "decision": "deter",
+      "sound": {
+        "tags": "<roe_deer> <alarm_bark> <n=3> <pitch=low>",
+        "file": "roe_alarm_017.wav"
+      }
+    }
+  ]
+}

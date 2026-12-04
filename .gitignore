@@ -1,0 +1,13 @@
+# Raw/processed audio and trained model weights stay local, not in the shared repo
+workstream-c-voice/data/
+workstream-c-voice/models/
+workstream-c-voice/eval/
+workstream-c-voice/tags/
+*.mp3
+*.wav
+*.ckpt
+*.safetensors
+__pycache__/
+*.pyc
+.env
+.claude-flow/
