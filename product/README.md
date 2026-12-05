@@ -5,11 +5,17 @@ Scope: Lovable app, field test, deck, video. This doc walks through exactly what
 them into the demo app described in the plan - without waiting on either teammate to be 100%
 done first.
 
-## Status as of 2026-12-04, ~21:00 (team feature freeze)
+## Status as of 2026-12-05 (update; the Workstream C part below is from the 2026-12-04 freeze)
 
-- **Workstream A (Grace, Locator):** nothing pushed to `workstream-a-locator/` yet beyond the
-  placeholder README. Build the app against **mock `detections.json` data** (see below) until
-  her real detection/homography output lands - don't block on this.
+- **Workstream A (Grace, Locator):** pushed (`workstream-a-locator/`): homography
+  self-calibration, YOLO/YOLO-World detection, CLIP species cross-check, ground tracking
+  (heading/speed in m and m/s) and a local web app. Geometry tests pass. **Its native output
+  (`detections.jsonl` / the web app's export) is NOT the `detections.json` contract** - it has map
+  pixels and ground metres, but no `lat/lon`, `err_m`, `decision` or `sound`. Use the bridge
+  script below to convert it. Her demos are AI-generated moose/elephant images and a synthetic
+  clip, so there is no real roe-deer/boar footage validated yet.
+- **Bridge (new):** `integration/build_detections_json.py` converts Grace's output into the
+  contract. See "Locator -> contract bridge" below.
 - **Workstream C (Danilo, Voice):** a LoRA adapter is trained and committed
   (`workstream-c-voice/models/lora_adapter/adapter/`), but live sample generation from it hit a
   Colab GPU/library bug that wasn't resolved before the freeze (see
@@ -109,20 +115,43 @@ species and tags, play generated vs real, show the evaluation numbers"). Each en
   (it's gitignored, ask Danilo for a copy of 1-2 real clips per species if you need them for the
   demo specifically).
 
-## Building with mock Workstream A data
+## Locator -> contract bridge
 
-Since Grace hasn't pushed real detection/homography output, use the `detections.json` at the
-repo root as-is for map/video/decision-panel wiring - it's realistic mock data in the exact
-shape her real pipeline will eventually produce. When her output lands in
-`workstream-a-locator/`, swap in her real per-clip JSON files; your app logic doesn't change,
-only the data source does.
+```bash
+python workstream-a-locator/locate.py --calib calib.json --map sat.png --source clip.mp4 \
+    --world moose deer "wild boar" --out output/run          # Grace's tool -> detections.jsonl
+python integration/build_detections_json.py --locator-jsonl output/run/detections.jsonl \
+    --clip clip.mp4 --camera-lat 57.70 --camera-lon 11.94 --camera-yaw 140 \
+    --road 57.7001 11.9402 57.7010 11.9431 --out detections.json
+```
+
+What the bridge decides (all defaults are tunable CLI flags, agree on them as a team):
+
+- `lat/lon`: camera's real position + the animal's offset (map assumed north-up).
+- `err_m`: **estimated** from Grace's synthetic accuracy test (0.1 m at 10 m ... 4.8 m at 80 m),
+  not measured on real footage. Say so on the "Proof A" slide.
+- `decision = "deter"` only if: moving toward the road (within 60 deg), within 25 m of it, the
+  species is certain (CLIP didn't flag it uncertain) and `sounds.json` has a sound for it.
+  Everything else is `"log_only"` and has no `sound`.
+- `sound.tags` / `sound.file` are copied verbatim from `sounds.json`. Those tags use the real
+  training format (e.g. `<alarm call>`), not the `<alarm_bark>` in the illustrative example above.
+- Detections with the foot out of frame or occluded are dropped (no trustworthy position).
+- `audio_detection` / `driver_alert` are only included if you pass `--audio-json`. If they are
+  missing, **render no driver alert** (same rule as the gate above).
+- Self-test: `python integration/test_build_detections_json.py`.
+
+## Building with mock data
+
+Until a real clip has been run through the pipeline, use the `detections.json` at the repo root
+as-is for map/video/decision-panel wiring - it has the exact shape the bridge produces. When a
+real one exists, swap it in; your app logic doesn't change, only the data source does.
 
 ## Path to the final prototype (checklist)
 
 1. [ ] App reads one `detections.json` and renders: video+boxes (left), map+dot+heading+arrow+uncertainty circle (right), decision panel with audio player + spectrogram (bottom) - against the mock/example data now.
 2. [ ] Driver alert only renders under the gating condition above, not on raw `audio_detection`.
 3. [ ] "Voice lab" tab reads `sounds.json`, lets you pick a species, plays the matching `sounds/*.wav`.
-4. [ ] Swap in Grace's real `detections.json` output when it lands (same schema, no app changes expected).
+4. [ ] Run a clip through `locate.py` + the bridge and swap in the resulting `detections.json` (same schema, no app changes expected).
 5. [ ] Swap in Danilo's real fine-tuned samples in `sounds.json`/`sounds/` when/if they land (same schema).
 6. [ ] Field-test numbers (error in metres vs distance, from Grace) go on the "Proof A" deck slide - not blocking the app itself.
 7. [ ] Record screen captures of the working app for the demo video once 1-4 are done.
