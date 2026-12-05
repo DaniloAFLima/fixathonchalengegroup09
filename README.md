@@ -36,6 +36,18 @@ protect.
 
 Each workstream README goes deep on its own part. This page is the map.
 
+## Submission materials
+
+- Pitch deck: [`docs/Team9_Pitch_deck.pdf`](docs/Team9_Pitch_deck.pdf) (6 slides, ends with an honest-status slide)
+- Planning docs: [`docs/Team9_Fixathon_Plan.docx`](docs/Team9_Fixathon_Plan.docx) (scope, roles, what past winners did) and [`docs/Team9_Video_Plan.docx`](docs/Team9_Video_Plan.docx)
+- Stills from the demo film and slides, and the team photo: [`media/`](media/)
+
+The film is a **concept film**: the scenes are rendered from our own calibration and results, the
+dashboard in it is not a running app, and the demo sounds are edited real recordings.
+
+![Team 9 at the Fixathon](media/team_photo.jpg)
+![Locate: moose placed on the map](media/slide_4.png)
+
 ## How the pieces connect: the `detections.json` contract
 
 Everything meets in one JSON file per demo clip. Python does the heavy lifting offline and the
@@ -172,6 +184,12 @@ python workstream-c-voice/scripts/test_gating_policy.py
 
 Raw audio, processed data and evaluation outputs are not in the repo (`.gitignore`); the trained
 adapter and the DSP-baseline sounds are.
+
+## Thanks
+
+To **Norrsken** for organising the Fixathon, to **AI Gothenburg Hub** for hosting us, and to
+**Flox** and **NVIDIA** for the Physical AI challenge. Thanks also to Lovable and Anthropic for
+the credits that let a three-person team build this in 24 hours.
 
 ## What we would do next
 
