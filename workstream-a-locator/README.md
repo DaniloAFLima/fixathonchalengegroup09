@@ -34,8 +34,11 @@ camera frame ──YOLO──► bbox ──foot point──► homography ─�
    heading, tilt, FOV) give the model directly.
 4. **Locate.** Detector (YOLOv8 COCO animals, or **YOLO-World** with text
    prompts like `moose`) ➜ bottom-centre of the box = where the animal touches the
-   ground ➜ map. We push it back by half the body width along the viewing ray
-   (the box bottom is the *front* of the body).
+   ground ➜ map. The box bottom is the *front* of the body, so we push the point
+   back along the viewing ray by half the body's depth: the ground width of the
+   box, capped at 0.4 × the measured height (`geo.BODY_DEPTH_RATIO`). A side-on
+   animal's box is as wide as the body is long, but its depth is only the torso
+   width. Round objects (cups, cans) use the full width (`body_depth_ratio=None`).
    **Species cross-check** (`species_check.py`, on by default): each box is
    cropped and classified by CLIP against a species list. The detectors often
    find the animal but name it wrongly (COCO has no boar, fox or moose, so they
@@ -311,8 +314,11 @@ edges (distance-transform residuals). Script: `experiments/pair_eval.py`
 ➜ 0.083 m/px). The fit uses the road edges, the centre line and the camera-facing
 side of a boulder: camera 2.4 m high, tilt 3.6°, hfov 43°, RMS 0.33 m.
 YOLO-World found the moose as "deer" 0.29.
-* Predicted position is **4.1 m (1.2 road widths) from the moose in the
-  satellite image**, mostly along the viewing direction (11.8 m vs 15.2 m).
+* Predicted position is **4.9 m (1.4 road widths) from the moose in the
+  satellite image**, mostly along the viewing direction (10.8 m vs 15.2 m).
+  (4.1 m with the old uncapped half-width push: the push was too big, but it
+  happened to offset the pair's own disagreement. On the exact synthetic pair
+  below, the cap brings the error down from 2.1 m to 0.27 m.)
 * Moose size: 3.1 m tall, 3.2 m long. Plausible for a bull with antlers, if
   slightly large.
 * Most of the error comes from the images disagreeing. In the ground view the
@@ -396,6 +402,25 @@ and heading tracking. It also shows the main practical lesson:
 
 ➜ **Accuracy is good inside the landmark area and degrades fast outside it.**
 Pick landmarks that cover the whole range you care about, especially the far end.
+
+### Exact rendered pair (end to end, real detector)
+
+`experiments/make_synthetic_pair.py` renders a camera view *from*
+`examples/Moose-Satellite.jpeg` with a known pose (3 m high, heading 30°, tilt
+9°, hfov 60°), with a cut-out moose standing on the road 18.4 m away at true
+size. It writes 8 landmark "clicks" (1.5 px noise) and the ground truth to
+`output/synth_pair/`. Run calibrate.py --points, locate.py, then `--score`
+(full commands are at the top of the script).
+
+| | result | truth |
+|---|---|---|
+| camera pose (self-calibrated) | 0.33 m, 2.98 m high, 30.2°, tilt 9.0°, hfov 59.8° | 3.0 m, 30°, 9°, 60° |
+| moose position | **0.27 m** error (2.08 m with the old uncapped push) | |
+| distance / height / ground width | 18.6 m / 2.27 m / 4.61 m | 18.4 / 2.30 / 4.58 m |
+
+The detector only fires with the prompt `animal` (box within 2 px of truth).
+CLIP labels this antler-less cut-out "wild boar" (p = 0.33), which is flagged
+as uncertain.
 
 ## Limitations / what's next
 

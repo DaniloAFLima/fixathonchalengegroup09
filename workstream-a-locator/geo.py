@@ -22,6 +22,10 @@ from dataclasses import dataclass, field, asdict
 import numpy as np
 import cv2
 
+# torso width / standing height (incl. head) of a typical quadruped: moose ~0.38,
+# deer ~0.35, boar ~0.5, fox ~0.45. Caps the depth push in measure_bbox().
+BODY_DEPTH_RATIO = 0.4
+
 
 # ----------------------------------------------------------------------------
 # helpers
@@ -279,8 +283,16 @@ class CameraModel:
         return ground_to_map_px(np.array(poly), self.m_per_px)
 
     # -- object measurement ----------------------------------------------------
-    def measure_bbox(self, bbox, depth_correction=True):
-        """bbox = (x1, y1, x2, y2) in image px. Returns dict with map position etc."""
+    def measure_bbox(self, bbox, depth_correction=True, body_depth_ratio=BODY_DEPTH_RATIO):
+        """bbox = (x1, y1, x2, y2) in image px. Returns dict with map position etc.
+
+        depth_correction: the bbox bottom is the *front* edge of the body, so the body
+        centre is pushed back along the viewing ray by half the body's depth.
+        body_depth_ratio: depth along the ray is taken as min(ground width,
+        ratio * height). An animal seen side-on has a box as wide as its body is LONG,
+        but its depth is only its torso width (~0.4 x its height for quadrupeds).
+        Head-on, the ground width already is the torso width. None = use the full
+        ground width (correct for round objects such as cans and cups)."""
         x1, y1, x2, y2 = map(float, bbox)
         cxb = (x1 + x2) / 2
         foot_img = np.array([[cxb, y2], [x1, y2], [x2, y2]])
@@ -293,9 +305,13 @@ class CameraModel:
             v = pos - C[:2]
             dist_raw = float(np.linalg.norm(v))
             if depth_correction and dist_raw > 0:
-                # the bbox bottom is the *front* edge of the body; the body centre lies
-                # roughly half a body-width further along the viewing direction.
-                pos = pos + v / dist_raw * width_m / 2
+                depth = width_m
+                if body_depth_ratio is not None:
+                    h0 = self.height_above_ground(pos, y1)
+                    if np.isfinite(h0) and h0 > 0:
+                        depth = min(width_m, body_depth_ratio * h0)
+                pos = pos + v / dist_raw * depth / 2
+                out["depth_push_m"] = depth / 2
             h = self.height_above_ground(pos, y1)
             out["height_m"] = h
             out["distance_m"] = float(np.linalg.norm(pos - C[:2]))
@@ -308,7 +324,7 @@ class CameraModel:
     def measure_feet(self, m, front, hind):
         """Refine a measure_bbox() result with paw/hoof ground contacts (image px).
 
-        position = centre of the paws on the ground (replaces the bbox-bottom + half-width
+        position = centre of the paws on the ground (replaces the bbox-bottom + depth-push
         heuristic); facing = bearing hind-paw midpoint -> front-paw midpoint, i.e. the
         perspective-corrected direction the body points (head end = front paws)."""
         front, hind = np.asarray(front, float).reshape(-1, 2), np.asarray(hind, float).reshape(-1, 2)

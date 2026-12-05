@@ -284,7 +284,8 @@ def check_species(frame, rows, d):
 
 
 def measure_one(cam, frame, bbox, cls, conf, use_kp, depth_corr=True, is_animal=True, species=None):
-    m = cam.measure_bbox(bbox, depth_correction=depth_corr)
+    m = cam.measure_bbox(bbox, depth_correction=depth_corr,
+                         body_depth_ratio=geo.BODY_DEPTH_RATIO if is_animal else None)
     m.update(cls=cls, conf=conf, foot_source="bbox", foot_visible=bbox[3] < frame.shape[0] - 3)
     if species is not None:
         m["species_check"] = species

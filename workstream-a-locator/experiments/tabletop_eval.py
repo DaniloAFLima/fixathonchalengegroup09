@@ -99,7 +99,7 @@ def main():
         return geo.CameraModel.from_points_known_focal(ip, mp, w, h, s, f_phone)
 
     # 3) metric scale: leave-one-out from the can height in the *other* views
-    h_units = {v: fit(v, 1.0).measure_bbox(meas[v]["bbox"])["height_m"] for v in "ABC"}
+    h_units = {v: fit(v, 1.0).measure_bbox(meas[v]["bbox"], body_depth_ratio=None)["height_m"] for v in "ABC"}
     # (negative heights = failed pose; excluded from the scale estimate)
     scale = {v: float(np.median([CAN_H / h_units[u] for u in "ABC" if u != v and h_units[u] > 0])) for v in "ABC"}
     s_all = float(np.median([CAN_H / h_units[u] for u in "ABC" if h_units[u] > 0]))
@@ -126,7 +126,7 @@ def main():
     for v in "ABC":
         s = scale[v]
         c_m = fit(v, s)
-        m = c_m.measure_bbox(meas[v]["bbox"])
+        m = c_m.measure_bbox(meas[v]["bbox"], body_depth_ratio=None)  # round can: full width
         m_raw = c_m.measure_bbox(meas[v]["bbox"], depth_correction=False)
         g = gt[v]["map_px"]
         err = float(np.linalg.norm(np.array(m["map_px"]) - g) * s)
@@ -156,7 +156,7 @@ def main():
                 c3 = geo.CameraModel.from_points_known_focal(ip[list(idx)], mp[list(idx)], w, h, scale[v], f_phone)
             except ValueError:
                 continue
-            m3 = c3.measure_bbox(meas[v]["bbox"])
+            m3 = c3.measure_bbox(meas[v]["bbox"], body_depth_ratio=None)
             sub.append((v, [names[i] for i in idx], 100 * np.linalg.norm(np.array(m3["map_px"]) - gt[v]["map_px"]) * scale[v],
                         100 * m3["height_m"]))
     report["three_point_subsets"] = sub
